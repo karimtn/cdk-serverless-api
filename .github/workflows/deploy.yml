@@ -1,0 +1,56 @@
+name: Deploy
+
+# Manual deployment to an AWS account, with short-lived credentials from GitHub OIDC
+# (no long-lived AWS access keys stored in GitHub).
+#
+# Setup, once per AWS account:
+#   1. `npx cdk bootstrap aws://ACCOUNT_ID/eu-west-3`
+#   2. Create an IAM OIDC identity provider for token.actions.githubusercontent.com
+#      and a role that trusts this repository (see README).
+#   3. Add the role ARN as the repository secret AWS_DEPLOY_ROLE_ARN.
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Stage to deploy
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ inputs.stage }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.stage }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: eu-west-3
+
+      - name: Show changes
+        run: npx cdk diff -c stage=${{ inputs.stage }}
+
+      - name: Deploy
+        run: npx cdk deploy -c stage=${{ inputs.stage }} --require-approval never --outputs-file outputs.json
+
+      - name: Stack outputs
+        run: cat outputs.json

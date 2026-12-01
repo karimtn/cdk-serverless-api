@@ -1,0 +1,8 @@
+node_modules/
+cdk.out/
+dist/
+*.js
+!jest.config.js
+*.d.ts
+.env
+coverage/

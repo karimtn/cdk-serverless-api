@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-synth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit and infrastructure tests (Jest + CDK assertions + cdk-nag)
+        run: npm test
+
+      - name: Synthesize CloudFormation (cdk-nag runs on every synth)
+        run: npx cdk synth --quiet
+        env:
+          CDK_DEFAULT_ACCOUNT: '111111111111'
+          CDK_DEFAULT_REGION: eu-west-3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cdk-out
+          path: cdk.out/*.template.json
